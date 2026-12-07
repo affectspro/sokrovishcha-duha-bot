@@ -1,3 +1,5 @@
+- name: Install dependencies
+run: pip install requests
 name: Daily Telegram Post
 
 on:
