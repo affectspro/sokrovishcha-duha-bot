@@ -1,7 +1,7 @@
 import json
 import os
-import urllib.parse
-import urllib.request
+import requests
+from datetime import datetime, timezone
 
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 CHANNEL = os.environ["TELEGRAM_CHANNEL"]
@@ -10,36 +10,40 @@ with open("posts.json", "r", encoding="utf-8") as file:
     posts = json.load(file)
 
 if not posts:
-    raise ValueError("В posts.json нет публикаций")
-
-from datetime import datetime, timezone
+    raise ValueError("Нет публикаций в posts.json")
 
 today = datetime.now(timezone.utc).date()
 post = posts[today.toordinal() % len(posts)]
 
 if "Здесь будет" in post["quote"]:
-    raise ValueError("Сначала добавьте настоящую цитату в posts.json")
+    raise ValueError("В posts.json осталась тестовая запись")
 
-message = (
+text = (
     f'«{post["quote"]}»\n\n'
     f'— {post["author"]}\n\n'
     f'{post["comment"]}'
 )
 
-data = urllib.parse.urlencode({
-    "chat_id": CHANNEL,
-    "text": message
-}).encode("utf-8")
+if len(text) > 1024:
+    raise ValueError("Текст превышает лимит подписи Telegram к фотографии — 1024 символа")
 
-request = urllib.request.Request(
-    f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-    data=data
-)
+image_path = post["image"]
 
-with urllib.request.urlopen(request) as response:
-    result = json.loads(response.read().decode("utf-8"))
+if not os.path.isfile(image_path):
+    raise FileNotFoundError(f"Не найдено изображение: {image_path}")
+
+url = f"https://api.telegram.org/bot{TOKEN}/sendPhoto"
+
+with open(image_path, "rb") as image:
+    response = requests.post(
+        url,
+        data={"chat_id": CHANNEL, "caption": text},
+        files={"photo": image}
+    )
+
+result = response.json()
 
 if not result.get("ok"):
     raise RuntimeError(f"Ошибка Telegram: {result}")
 
-print("Публикация успешно отправлена!")
+print("Публикация с изображением успешно отправлена!")
